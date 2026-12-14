@@ -1,37 +1,37 @@
-// Тести шаблону Hello World замінено на перевірку маршрутів TaskFlow API.
+// Робота № 10: базові перевірки маршрутизації D1 API (не потребують даних у таблицях).
 import { SELF } from "cloudflare:test";
 import { describe, it, expect } from "vitest";
 
 const BASE = "http://localhost:8787";
 
-describe("TaskFlow API", () => {
+describe("TaskFlow D1 API", () => {
 	it("GET /api/health -> 200", async () => {
 		const response = await SELF.fetch(`${BASE}/api/health`);
 		expect(response.status).toBe(200);
-		expect(await response.json()).toEqual({ status: "ok", service: "taskflow-api" });
+		expect(await response.json()).toEqual({ status: "ok", database: "connected" });
 	});
 
-	it("GET /api/tasks -> total = 3", async () => {
-		const response = await SELF.fetch(`${BASE}/api/tasks`);
-		expect((await response.json()).total).toBe(3);
-	});
-
-	it("GET /api/tasks/999 -> 404", async () => {
-		const response = await SELF.fetch(`${BASE}/api/tasks/999`);
+	it("невідомий маршрут -> 404", async () => {
+		const response = await SELF.fetch(`${BASE}/api/unknown`);
 		expect(response.status).toBe(404);
 	});
 
-	it("POST /api/tasks/validate з порожньою назвою -> 422", async () => {
-		const response = await SELF.fetch(`${BASE}/api/tasks/validate`, {
-			method: "POST",
-			headers: { "Content-Type": "application/json" },
-			body: JSON.stringify({ title: "   " }),
-		});
-		expect(response.status).toBe(422);
+	it("POST без Content-Type -> 415", async () => {
+		const response = await SELF.fetch(`${BASE}/api/tasks`, { method: "POST", body: "{}" });
+		expect(response.status).toBe(415);
 	});
 
-	it("DELETE /api/tasks -> 405", async () => {
-		const response = await SELF.fetch(`${BASE}/api/tasks`, { method: "DELETE" });
-		expect(response.status).toBe(405);
+	it("POST з некоректним JSON -> 400", async () => {
+		const response = await SELF.fetch(`${BASE}/api/tasks`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: "{bad",
+		});
+		expect(response.status).toBe(400);
+	});
+
+	it("недозволений Origin -> 403", async () => {
+		const response = await SELF.fetch(`${BASE}/api/tasks`, { headers: { Origin: "http://evil.test" } });
+		expect(response.status).toBe(403);
 	});
 });

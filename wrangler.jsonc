@@ -10,7 +10,15 @@
 	"observability": {
 		"enabled": true
 	},
-	"upload_source_maps": true
+	"upload_source_maps": true,
+	// Робота № 10: локальна база D1. Значення binding збігається з env.DB у коді.
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "taskflow-db",
+			"database_id": "a3296506-24ea-4e3e-8e9a-15a68e7c323a"
+		}
+	]
 	/**
 	 * Smart Placement
 	 * https://developers.cloudflare.com/workers/configuration/smart-placement/#smart-placement
