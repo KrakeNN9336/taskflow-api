@@ -7,6 +7,8 @@
 	"name": "taskflow-api",
 	"main": "src/index.js",
 	"compatibility_date": "2026-11-23",
+	// Робота № 11: node:crypto (scrypt, randomBytes, timingSafeEqual) для автентифікації.
+	"compatibility_flags": ["nodejs_compat"],
 	"observability": {
 		"enabled": true
 	},
