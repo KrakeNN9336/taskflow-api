@@ -4,6 +4,19 @@ REST API TaskFlow з обліковими записами, серверними
 і версією статусу для офлайн-дошки (практичні роботи № 9–12). Публікується командою
 `npx wrangler deploy` із цього репозиторію після збірки клієнта; Worker має назву `taskflow-s44-12`.
 
+## Розташування каталогів
+
+Клієнт — окремий репозиторій [My-app](https://github.com/KrakeNN9336/My-app). Worker бере його збірку з
+`../PZ 2.2/my-app/dist`, тому клонуйте обидва репозиторії поруч саме в такі каталоги:
+
+```
+git clone -b practical-12-release https://github.com/KrakeNN9336/taskflow-api
+git clone -b practical-12-release https://github.com/KrakeNN9336/My-app "PZ 2.2"
+cd "PZ 2.2/my-app"
+npm ci
+npm run build
+```
+
 ## Запуск
 
 ```
