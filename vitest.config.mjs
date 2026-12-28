@@ -2,7 +2,7 @@ import path from "node:path";
 import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
-// Робота № 11: тестова D1 отримує ті самі міграції (0001–0004), що й локальна база.
+// Робота № 11: тестова D1 отримує ті самі міграції (0001–0005), що й локальна база.
 export default defineConfig({
 	plugins: [
 		cloudflareTest(async () => {

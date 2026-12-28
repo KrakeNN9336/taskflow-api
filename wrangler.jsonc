@@ -4,7 +4,7 @@
  */
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
-	"name": "taskflow-api",
+	"name": "taskflow-s44-12",
 	"main": "src/index.js",
 	"compatibility_date": "2026-11-23",
 	// Робота № 11: node:crypto (scrypt, randomBytes, timingSafeEqual) для автентифікації.
@@ -13,6 +13,15 @@
 		"enabled": true
 	},
 	"upload_source_maps": true,
+	// Робота № 12: один Worker віддає збірку клієнта (dist) і обслуговує /api.
+	"assets": {
+		// Шлях відраховується від цього файлу; спершу виконайте npm run build у клієнті.
+		"directory": "../PZ 2.2/my-app/dist",
+		// Невідомі шляхи поза /api отримують index.html (оболонка Vue-застосунку).
+		"not_found_handling": "single-page-application",
+		// /api і все під ним іде до Worker, тому невідомий маршрут API дає JSON 404, а не HTML.
+		"run_worker_first": ["/api", "/api/*"]
+	},
 	// Робота № 10: локальна база D1. Значення binding збігається з env.DB у коді.
 	"d1_databases": [
 		{

@@ -16,9 +16,14 @@ const schema = {
 	tasks: {
 		fields: ['title', 'description', 'status', 'priority', 'projectId'],
 		select:
-			'id, title, description, status, priority, projectId AS project_id, dueDate AS due_date, owner_id, createdAt, updatedAt',
+			'id, title, description, status, priority, projectId AS project_id, dueDate AS due_date, status_version, owner_id, createdAt, updatedAt',
 	},
 };
+
+export function assertId(id) {
+	if (!uuid.test(id)) throw new HttpError(400, 'Invalid id');
+	return id;
+}
 
 function choice(value, values) {
 	if (!values.includes(value)) throw new HttpError(400, 'Invalid value');
@@ -56,9 +61,7 @@ export async function resourceRoute(request, db, path, owner) {
 	if (!match) throw new HttpError(404, 'Not found');
 	const [, table, rawId] = match;
 	const id = rawId ?? null;
-	if (id !== null && !uuid.test(id)) {
-		throw new HttpError(400, 'Invalid id');
-	}
+	if (id !== null) assertId(id);
 	const method = request.method;
 	const { fields, select } = schema[table];
 
@@ -103,13 +106,18 @@ export async function resourceRoute(request, db, path, owner) {
 	if (method === 'PUT' && id !== null) {
 		const v = await values(db, table, await body(request), owner);
 		const assignments = fields.map((f) => `${f} = ?`).join(', ');
-		const row = await db
-			.prepare(
-				`UPDATE ${table} SET ${assignments}, updatedAt = ?
-				 WHERE id = ? AND owner_id = ? RETURNING ${select}`,
-			)
-			.bind(...v, new Date().toISOString(), id, owner)
-			.first();
+		// Робота № 12: RETURNING обчислюється до AFTER-тригера і повернув би стару status_version,
+		// тому рядок перечитується окремим SELECT у тій самій транзакції (batch).
+		const [, reread] = await db.batch([
+			db
+				.prepare(
+					`UPDATE ${table} SET ${assignments}, updatedAt = ?
+					 WHERE id = ? AND owner_id = ?`,
+				)
+				.bind(...v, new Date().toISOString(), id, owner),
+			db.prepare(`SELECT ${select} FROM ${table} WHERE id = ? AND owner_id = ?`).bind(id, owner),
+		]);
+		const row = reread.results[0];
 		if (!row) throw new HttpError(404, 'Not found');
 		return json(row);
 	}

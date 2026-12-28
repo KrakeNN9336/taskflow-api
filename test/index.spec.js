@@ -1,4 +1,4 @@
-// Робота № 11: автотести автентифікації та ізоляції записів власників.
+// Роботи № 11–12: автотести автентифікації, ізоляції записів власників і версії статусу.
 import { SELF, env } from "cloudflare:test";
 import { describe, it, expect } from "vitest";
 
@@ -133,5 +133,105 @@ describe("TaskFlow auth API", () => {
 		const locked = await call("/auth/login", { method: "POST", data: { email: a.email, password: PASSWORD } });
 		expect(locked.status).toBe(429);
 		expect(Number(locked.headers.get("Retry-After"))).toBeGreaterThan(0);
+	});
+});
+
+// Робота № 12: PATCH /api/tasks/{id}/status з версією статусу.
+describe("TaskFlow status revision", () => {
+	async function setup(prefix) {
+		const user = await register(prefix);
+		const created = await call("/tasks", { method: "POST", token: user.token, data: task() });
+		expect(created.status).toBe(201);
+		return { user, created: created.body, path: `/tasks/${created.body.id}` };
+	}
+	const patch = (path, token, status, version) =>
+		call(`${path}/status`, { method: "PATCH", token, data: { status, version } });
+	const read = async (path, token) => {
+		const res = await call(path, { token });
+		expect(res.status).toBe(200);
+		return res.body;
+	};
+
+	it("нове завдання має status_version 0, значення із JSON ігнорується", async () => {
+		const { user, created, path } = await setup("rev-new");
+		expect(created.status_version).toBe(0);
+		const spoof = await call("/tasks", { method: "POST", token: user.token, data: task({ status_version: 99 }) });
+		expect(spoof.status).toBe(201);
+		expect(spoof.body.status_version).toBe(0);
+		const put = await call(path, { method: "PUT", token: user.token, data: task({ status_version: 99 }) });
+		expect(put.status).toBe(200);
+		expect(put.body.status_version).toBe(0);
+		const list = await call("/tasks", { token: user.token });
+		expect(list.body.map((t) => t.status_version)).toEqual([0, 0]);
+	});
+
+	it("PATCH todo -> in_progress з версією 0 -> 200, окремий GET показує версію 1", async () => {
+		const { user, path } = await setup("rev-patch");
+		const res = await patch(path, user.token, "in_progress", 0);
+		expect(res.status).toBe(200);
+		expect(res.body).toEqual({ ok: true });
+		expect(await read(path, user.token)).toMatchObject({ status: "in_progress", status_version: 1 });
+	});
+
+	it("повтор того самого PATCH зі старою версією -> 200, версія лишається 1", async () => {
+		const { user, path } = await setup("rev-retry");
+		expect((await patch(path, user.token, "in_progress", 0)).status).toBe(200);
+		const before = await read(path, user.token);
+		expect((await patch(path, user.token, "in_progress", 0)).status).toBe(200);
+		expect(await read(path, user.token)).toEqual(before);
+		expect(before.status_version).toBe(1);
+	});
+
+	it("застаріла версія з іншим статусом -> 409, стан сервера не змінюється", async () => {
+		const { user, path } = await setup("rev-conflict");
+		expect((await patch(path, user.token, "in_progress", 0)).status).toBe(200);
+		const before = await read(path, user.token);
+		expect((await patch(path, user.token, "done", 0)).status).toBe(409);
+		expect(await read(path, user.token)).toEqual(before);
+	});
+
+	it("PATCH чужого завдання -> 404, запис власника не змінюється", async () => {
+		const { user, path } = await setup("rev-owner");
+		const other = await register("rev-other");
+		expect((await patch(path, other.token, "done", 0)).status).toBe(404);
+		expect(await read(path, user.token)).toMatchObject({ status: "todo", status_version: 0 });
+	});
+
+	it("PATCH видаленого завдання -> 404", async () => {
+		const { user, path } = await setup("rev-deleted");
+		expect((await call(path, { method: "DELETE", token: user.token })).status).toBe(200);
+		expect((await patch(path, user.token, "done", 0)).status).toBe(404);
+	});
+
+	it("PUT збільшує версію лише за зміни статусу і повертає актуальне значення", async () => {
+		const { user, path } = await setup("rev-put");
+		const same = await call(path, { method: "PUT", token: user.token, data: task({ description: "Інший опис" }) });
+		expect(same.status).toBe(200);
+		expect(same.body).toMatchObject({ description: "Інший опис", status: "todo", status_version: 0 });
+		const changed = await call(path, { method: "PUT", token: user.token, data: task({ status: "done" }) });
+		expect(changed.status).toBe(200);
+		expect(changed.body).toMatchObject({ status: "done", status_version: 1 });
+		expect(await read(path, user.token)).toEqual(changed.body);
+	});
+
+	it("некоректні статус, версія або id -> 400", async () => {
+		const { user, path } = await setup("rev-invalid");
+		expect((await patch(path, user.token, "archived", 0)).status).toBe(400);
+		for (const version of [-1, 1.5, "0", null, undefined]) {
+			expect((await patch(path, user.token, "done", version)).status).toBe(400);
+		}
+		expect((await patch("/tasks/7", user.token, "done", 0)).status).toBe(400);
+		expect(await read(path, user.token)).toMatchObject({ status: "todo", status_version: 0 });
+	});
+
+	it("GET на /status -> 405", async () => {
+		const { user, path } = await setup("rev-method");
+		expect((await call(`${path}/status`, { token: user.token })).status).toBe(405);
+	});
+
+	it("PATCH без токена -> 401", async () => {
+		const { user, path } = await setup("rev-anon");
+		expect((await patch(path, undefined, "done", 0)).status).toBe(401);
+		expect(await read(path, user.token)).toMatchObject({ status: "todo", status_version: 0 });
 	});
 });

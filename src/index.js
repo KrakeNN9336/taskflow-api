@@ -2,7 +2,8 @@
 // усі запити до /api/tasks і /api/projects проходять перевірку сесії.
 import { HttpError, json } from './http.js';
 import { authRoute, currentUser } from './auth.js';
-import { resourceRoute } from './resources.js';
+import { resourceRoute, assertId } from './resources.js';
+import { changeStatus } from './status.js';
 
 export default {
 	async fetch(request, env) {
@@ -16,6 +17,11 @@ export default {
 			}
 			if (/^\/api\/(tasks|projects)(?:\/|$)/.test(path)) {
 				const user = await currentUser(request, env.DB);
+				// Робота № 12: окремий маршрут зміни статусу; власник — із перевіреної сесії.
+				const statusPath = path.match(/^\/api\/tasks\/([^/]+)\/status$/);
+				if (statusPath) {
+					return await changeStatus(request, env.DB, assertId(statusPath[1]), user.id);
+				}
 				return await resourceRoute(request, env.DB, path, user.id);
 			}
 			return json({ error: 'Not found' }, 404);
